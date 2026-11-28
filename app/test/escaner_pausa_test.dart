@@ -96,4 +96,34 @@ void main() {
     final campo = tester.widget<TextField>(find.byType(TextField));
     expect(campo.controller!.text, isEmpty);
   });
+
+  /// Mejora visual del dueño: «Buscar producto» y «Escanear de nuevo»
+  /// comparten una misma línea, y «Registrar precio», «Editar datos» y
+  /// «Comparar precios» comparten otra, para optimizar el espacio vertical
+  /// de la pantalla.
+  testWidgets('botones en dos filas: buscar+reanudar y registrar+editar+comparar',
+      (tester) async {
+    await insertarProductoMayonesa();
+    await tester.pumpWidget(envolver(
+      EscanerScreen(baseDeDatos: db, mostrarCamara: false),
+    ));
+
+    tester
+        .state<EscanerScreenState>(find.byType(EscanerScreen))
+        .simularDeteccion('7790001001001');
+    await tester.pumpAndSettle();
+
+    // Fila 1: Buscar producto + Escanear de nuevo en la misma línea.
+    final buscar = tester.getRect(find.text('Buscar producto'));
+    final reanudar = tester.getRect(find.byKey(const ValueKey('btn-reanudar')));
+    expect((buscar.center.dy - reanudar.center.dy).abs(), lessThan(2));
+
+    // Fila 2: los otros 3 botones en una misma línea, distinta de la fila 1.
+    final registrar = tester.getRect(find.text('Registrar precio'));
+    final editar = tester.getRect(find.text('Editar datos'));
+    final comparar = tester.getRect(find.text('Comparar precios'));
+    expect((registrar.center.dy - editar.center.dy).abs(), lessThan(2));
+    expect((registrar.center.dy - comparar.center.dy).abs(), lessThan(2));
+    expect((buscar.center.dy - registrar.center.dy).abs(), greaterThan(2));
+  });
 }

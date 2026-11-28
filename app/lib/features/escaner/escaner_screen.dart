@@ -442,20 +442,30 @@ class EscanerScreenState extends State<EscanerScreen> {
           onSubmitted: (_) => _buscar(),
         ),
         const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _buscando ? null : _buscar,
-          icon: const Icon(Icons.search),
-          label: const Text('Buscar producto'),
+        // Mejora visual del dueño: «Buscar producto» y «Escanear de nuevo»
+        // comparten una línea para optimizar el espacio vertical.
+        Row(
+          children: <Widget>[
+            Expanded(
+              child: FilledButton.icon(
+                onPressed: _buscando ? null : _buscar,
+                icon: const Icon(Icons.search),
+                label: const Text('Buscar producto'),
+              ),
+            ),
+            if (_camaraPausada) ...<Widget>[
+              const SizedBox(width: 12),
+              Expanded(
+                child: FilledButton.tonalIcon(
+                  key: const ValueKey('btn-reanudar'),
+                  onPressed: _reanudarCamara,
+                  icon: const Icon(Icons.qr_code_scanner),
+                  label: const Text('Escanear de nuevo'),
+                ),
+              ),
+            ],
+          ],
         ),
-        if (_camaraPausada) ...<Widget>[
-          const SizedBox(height: 12),
-          FilledButton.tonalIcon(
-            key: const ValueKey('btn-reanudar'),
-            onPressed: _reanudarCamara,
-            icon: const Icon(Icons.qr_code_scanner),
-            label: const Text('Escanear de nuevo'),
-          ),
-        ],
         if (_mensaje != null) ...<Widget>[
           const SizedBox(height: 16),
           Text(_mensaje!),
@@ -506,21 +516,33 @@ class EscanerScreenState extends State<EscanerScreen> {
             ),
           ],
           const SizedBox(height: 12),
-          FilledButton.tonal(
-            onPressed: _registrarPrecio,
-            child: const Text('Registrar precio'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _editarProducto,
-            icon: const Icon(Icons.edit_outlined),
-            label: const Text('Editar datos'),
-          ),
-          const SizedBox(height: 12),
-          OutlinedButton.icon(
-            onPressed: _compararPrecios,
-            icon: const Icon(Icons.compare_arrows),
-            label: const Text('Comparar precios'),
+          // Mejora visual del dueño: los 3 botones de producto en una
+          // misma línea.
+          Row(
+            children: <Widget>[
+              Expanded(
+                child: FilledButton.tonal(
+                  onPressed: _registrarPrecio,
+                  child: const Text('Registrar precio'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _editarProducto,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: const Text('Editar datos'),
+                ),
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: OutlinedButton.icon(
+                  onPressed: _compararPrecios,
+                  icon: const Icon(Icons.compare_arrows),
+                  label: const Text('Comparar precios'),
+                ),
+              ),
+            ],
           ),
         ],
       ],
