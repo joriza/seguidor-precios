@@ -36,6 +36,22 @@ void main() {
       expect(tokens!.refreshToken, 'bvrwcmo5ddj2');
     });
 
+    test('extrae los tokens aunque el texto venga con comillas o texto alrededor', () {
+      final conComillas = extraerTokensDeEnlace('"<$enlaceReal>"');
+      expect(conComillas, isNotNull);
+      expect(conComillas!.refreshToken, 'bvrwcmo5ddj2');
+
+      final enMedio = extraerTokensDeEnlace(
+          'Hola, este es el enlace: $enlaceReal — saludos.');
+      expect(enMedio, isNotNull);
+      expect(enMedio!.accessToken, 'eyJhbGciOiJFUzI1NiJ9.trazo.sig');
+
+      final cortado = extraerTokensDeEnlace(
+          'access_token=abc.def.ghi\nrefresh_token=bvrwcmo5ddj2');
+      expect(cortado, isNotNull);
+      expect(cortado!.refreshToken, 'bvrwcmo5ddj2');
+    });
+
     test('devuelve null para texto que no es un enlace con sesión', () {
       expect(extraerTokensDeEnlace('hola'), isNull);
       expect(extraerTokensDeEnlace('https://supabase.co/auth/v1/verify?token=x'),

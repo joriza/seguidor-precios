@@ -120,8 +120,9 @@ class AccountService {
     final tokens = extraerTokensDeEnlace(enlace);
     if (tokens == null) {
       throw const AccountError(
-        'Ese texto no es un enlace válido: copiá el enlace completo del '
-        'email de Supabase (el que llega después de pedir el acceso).',
+        'Ese texto no contiene los datos de sesión: pedí un enlace nuevo '
+        'desde la app y copiá el ENLACE del email (botón/copiar dirección '
+        'del enlace, no el texto del botón).',
       );
     }
     try {

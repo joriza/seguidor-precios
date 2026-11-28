@@ -18,29 +18,24 @@ class TokensEnlace {
   final String refreshToken;
 }
 
-/// Extrae access_token y refresh_token del ENLACE del correo mágico
-/// (ej.: `http://localhost:3000/#access_token=...&refresh_token=...`),
-/// que es la forma en que Supabase entrega la sesión sin deep links.
-/// Devuelve null si el texto no trae ambos tokens: la sesión incompleta
-/// no sirve para restaurar.
+/// Extrae access_token y refresh_token de CUALQUIER texto pegado que
+/// los contenga (el enlace puro, con comillas, con texto alrededor, o
+/// cortado): el dueño pidió quitar la restricción de raíz (v0.3.19).
+/// Devuelve null solo si falta alguno de los dos tokens: sin ellos no
+/// hay sesión que restaurar.
 TokensEnlace? extraerTokensDeEnlace(String enlace) {
   final texto = enlace.trim();
   if (texto.isEmpty) return null;
-  final Uri uri;
-  try {
-    uri = Uri.parse(texto);
-  } on FormatException {
-    return null;
+  String? valor(String nombre) {
+    final m = RegExp("$nombre=([^&\n\r\t <>\"']+)")
+        .firstMatch(texto);
+    final v = m?.group(1);
+    return (v == null || v.isEmpty) ? null : v;
   }
-  final fragmento = uri.fragment;
-  if (fragmento.isEmpty) return null;
-  final parametros = Uri(query: fragmento).queryParameters;
-  final accessToken = parametros['access_token'];
-  final refreshToken = parametros['refresh_token'];
-  if (accessToken == null ||
-      refreshToken == null ||
-      accessToken.isEmpty ||
-      refreshToken.isEmpty) {
+
+  final accessToken = valor('access_token');
+  final refreshToken = valor('refresh_token');
+  if (accessToken == null || refreshToken == null) {
     return null;
   }
   return TokensEnlace(accessToken: accessToken, refreshToken: refreshToken);
