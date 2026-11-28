@@ -36,6 +36,10 @@ class ClienteRemotoFalso implements ClienteRemoto {
   /// S3: verificaciones OTP (email, código), en orden.
   final List<(String, String)> codigosVerificados = [];
 
+  /// v0.3.18: enlaces completados (texto tal como llegó a
+  /// [completeMagicLinkDesdeEnlace]), en orden.
+  final List<String> enlacesConSesionUsados = [];
+
   /// S3: error a lanzar en [requestMagicLink] / [completeMagicLink].
   Object? errorAlPedirEnlace;
   Object? errorAlCompletarEnlace;
@@ -85,6 +89,17 @@ class ClienteRemotoFalso implements ClienteRemoto {
     codigosVerificados.add((email, code));
     uidSesion = uidCuentaEmail;
     emailSesion = email;
+    return uidCuentaEmail;
+  }
+
+  @override
+  Future<String> completeMagicLinkDesdeEnlace(TokensEnlace tokens) async {
+    final error = errorAlCompletarEnlace;
+    if (error != null) throw error;
+    enlacesConSesionUsados.add(
+      'access=${tokens.accessToken} refresh=${tokens.refreshToken}',
+    );
+    uidSesion = uidCuentaEmail;
     return uidCuentaEmail;
   }
 

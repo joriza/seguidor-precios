@@ -22,11 +22,13 @@ class _AccountDialogState extends State<AccountDialog> {
 
   final TextEditingController _email = TextEditingController();
   final TextEditingController _codigo = TextEditingController();
+  final TextEditingController _enlace = TextEditingController();
 
   @override
   void dispose() {
     _email.dispose();
     _codigo.dispose();
+    _enlace.dispose();
     super.dispose();
   }
 
@@ -61,6 +63,24 @@ class _AccountDialogState extends State<AccountDialog> {
         email: _email.text,
         code: _codigo.text,
       );
+      if (!mounted) return;
+      Navigator.of(context).pop(normalizeEmail(_email.text));
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = accountErrorMessage(e);
+        _procesando = false;
+      });
+    }
+  }
+
+  Future<void> _vincularEnlace() async {
+    setState(() {
+      _procesando = true;
+      _error = null;
+    });
+    try {
+      await widget.service.completeMagicLinkDesdeEnlace(_enlace.text);
       if (!mounted) return;
       Navigator.of(context).pop(normalizeEmail(_email.text));
     } catch (e) {
@@ -119,6 +139,25 @@ class _AccountDialogState extends State<AccountDialog> {
                 border: OutlineInputBorder(),
               ),
             ),
+            // v0.3.18: las plantillas de Supabase sin SMTP propio (el
+            // proveedor por defecto) no incluyen el código de 6 dígitos;
+            // el enlace del email trae la sesión completa y se puede pegar
+            // acá como segunda vía de vinculación.
+            const SizedBox(height: 12),
+            TextField(
+              key: const ValueKey('campo-enlace-cuenta'),
+              controller: _enlace,
+              // El botón «Usar enlace del email» se habilita al pegar:
+              // sin este rebuild quedaría deshabilitado hasta otro ciclo.
+              onChanged: (_) => setState(() {}),
+              keyboardType: TextInputType.url,
+              maxLines: 3,
+              decoration: const InputDecoration(
+                labelText: 'o pegá el enlace del email',
+                hintText: 'http://…/#access_token=…',
+                border: OutlineInputBorder(),
+              ),
+            ),
           ],
           if (_error != null) ...<Widget>[
             const SizedBox(height: 8),
@@ -141,12 +180,19 @@ class _AccountDialogState extends State<AccountDialog> {
             onPressed: _procesando ? null : _enviarEnlace,
             child: const Text('Enviar enlace'),
           )
-        else
+        else ...<Widget>[
           FilledButton(
             key: const ValueKey('btn-vincular-cuenta'),
             onPressed: _procesando ? null : _vincular,
             child: const Text('Vincular cuenta'),
           ),
+          TextButton(
+            key: const ValueKey('btn-vincular-enlace'),
+            onPressed:
+                _procesando || _enlace.text.trim().isEmpty ? null : _vincularEnlace,
+            child: const Text('Usar enlace del email'),
+          ),
+        ],
       ],
     );
   }

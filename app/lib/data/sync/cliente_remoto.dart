@@ -3,9 +3,49 @@
 /// Minimal y Sin dependencias: el servicio de sync solo conoce esta
 /// interfaz, de modo que los tests corren con un cliente falso (sin red) y
 /// el adapter real ([ClienteSupabase]) encapsula el paquete `supabase`.
+library;
+
 ///
 /// Formato de filas: mapas con los nombres de columna del esquema remoto
 /// (snake_case, según docs/modelo-de-datos.md), igual que devuelve PostgREST.
+
+/// v0.3.18: tokens de sesión contenidos en el fragmento del enlace
+/// mágico que Supabase envía por email (implicit flow, AD-003).
+class TokensEnlace {
+  const TokensEnlace({required this.accessToken, required this.refreshToken});
+
+  final String accessToken;
+  final String refreshToken;
+}
+
+/// Extrae access_token y refresh_token del ENLACE del correo mágico
+/// (ej.: `http://localhost:3000/#access_token=...&refresh_token=...`),
+/// que es la forma en que Supabase entrega la sesión sin deep links.
+/// Devuelve null si el texto no trae ambos tokens: la sesión incompleta
+/// no sirve para restaurar.
+TokensEnlace? extraerTokensDeEnlace(String enlace) {
+  final texto = enlace.trim();
+  if (texto.isEmpty) return null;
+  final Uri uri;
+  try {
+    uri = Uri.parse(texto);
+  } on FormatException {
+    return null;
+  }
+  final fragmento = uri.fragment;
+  if (fragmento.isEmpty) return null;
+  final parametros = Uri(query: fragmento).queryParameters;
+  final accessToken = parametros['access_token'];
+  final refreshToken = parametros['refresh_token'];
+  if (accessToken == null ||
+      refreshToken == null ||
+      accessToken.isEmpty ||
+      refreshToken.isEmpty) {
+    return null;
+  }
+  return TokensEnlace(accessToken: accessToken, refreshToken: refreshToken);
+}
+
 abstract class ClienteRemoto {
   /// uid del usuario anónimo de la sesión activa, o null si no hay sesión.
   Future<String?> uidSesionActual();
@@ -25,6 +65,13 @@ abstract class ClienteRemoto {
     required String email,
     required String code,
   });
+
+  /// v0.3.18: completa el login restaurando la sesión contenida en el
+  /// ENLACE del correo mágico (access_token + refresh_token en el
+  /// fragmento), para las plantillas de Supabase sin SMTP propio que no
+  /// incluyen el código de 6 dígitos. Deja la sesión guardada igual que
+  /// [completeMagicLink] y devuelve el uid de la cuenta.
+  Future<String> completeMagicLinkDesdeEnlace(TokensEnlace tokens);
 
   /// Email de la cuenta de la sesión activa, o null si la sesión es
   /// anónima o no hay sesión. Alimenta el estado visible en la UI.

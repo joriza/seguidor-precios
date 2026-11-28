@@ -93,6 +93,24 @@ class ClienteSupabase implements ClienteRemoto {
   }
 
   @override
+  Future<String> completeMagicLinkDesdeEnlace(TokensEnlace tokens) async {
+    // v0.3.18: restaura la sesión contenida en el enlace mágico pegado a
+    // mano (plantillas de Supabase sin SMTP propio, bloqueante v0.3.5).
+    // setSession valida el refresh token contra el servidor; si expiró,
+    // el error llega mapeado como mensaje humano en AccountService.
+    final respuesta = await _cliente.auth.setSession(
+      tokens.refreshToken,
+      accessToken: tokens.accessToken,
+    );
+    final sesion = respuesta.session ?? _cliente.auth.currentSession;
+    if (sesion == null) {
+      throw StateError('Supabase no devolvió sesión al restaurar el enlace');
+    }
+    await _guardarSesion(sesion);
+    return sesion.user.id;
+  }
+
+  @override
   Future<String?> accountEmail() async => _cliente.auth.currentUser?.email;
 
   @override

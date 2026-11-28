@@ -83,6 +83,51 @@ void main() {
   });
 
   testWidgets(
+      'v0.3.18: vincula también pegando el enlace del email (sin código)',
+      (tester) async {
+    final db = BaseDeDatos.memoria();
+    addTearDown(db.close);
+    final cliente = ClienteRemotoFalso();
+    cliente.uidCuentaEmail = 'uid-enlace-ui';
+    final gestor = GestorSync(
+      baseDeDatos: db,
+      cliente: cliente,
+      config: configDePrueba,
+      conexion: () async => TipoConexion.ninguna,
+    );
+    await crearUsuarioConEtiqueta(db, 'Nadia');
+
+    await tester.pumpWidget(SeguidorPreciosApp(
+      baseDeDatos: db,
+      gestorSync: gestor,
+    ));
+    await tester.pumpAndSettle();
+    await irAInicio(tester);
+
+    await tester.tap(find.byKey(const ValueKey('btn-cuenta')));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+        find.byKey(const ValueKey('campo-email-cuenta')), 'nadia@example.com');
+    await tester.tap(find.byKey(const ValueKey('btn-enviar-enlace')));
+    await tester.pumpAndSettle();
+
+    // Sin código: pega el enlace del email y usa el botón nuevo.
+    const String enlace = 'http://localhost:3000/#access_token=abc.def.ghi'
+        '&refresh_token=bvrwcmo5ddj2&type=magiclink';
+    await tester.enterText(
+        find.byKey(const ValueKey('campo-enlace-cuenta')), enlace);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('btn-vincular-enlace')));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('Cuenta vinculada'), findsOneWidget);
+    expect(find.byKey(const ValueKey('dialogo-cuenta')), findsNothing);
+    expect(cliente.enlacesConSesionUsados, hasLength(1));
+    final usuario = await leerUsuario(db);
+    expect(usuario!.authUid, 'uid-enlace-ui');
+  });
+
+  testWidgets(
       'sin nube configurada la entrada no aparece y la pantalla funciona '
       'igual', (tester) async {
     final db = BaseDeDatos.memoria();

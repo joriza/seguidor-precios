@@ -8,6 +8,11 @@ import 'sync/cliente_remoto.dart';
 import 'sync/config_backend.dart';
 import 'sync/servicio_sync.dart';
 
+// TokensEnlace y extraerTokensDeEnlace viven en el puerto
+// (sync/cliente_remoto.dart); acá se re-exportan para la UI y los tests.
+export 'sync/cliente_remoto.dart' show TokensEnlace, extraerTokensDeEnlace;
+
+
 /// S3 (R17/AD-003): cuenta opcional multi-dispositivo por email con
 /// enlace mágico.
 ///
@@ -100,6 +105,30 @@ class AccountService {
       // Si la verificación falla, la identidad local queda exactamente como
       // estaba: la vinculación solo ocurre con el OTP verificado.
       debugPrint('Cuenta: error al completar la vinculación: $e');
+      throw AccountError(accountErrorMessage(e));
+    }
+  }
+
+  /// v0.3.18: segunda vía de vinculación — completa con el ENLACE del
+  /// correo mágico pegado a mano. Las plantillas por defecto de Supabase
+  /// (sin SMTP propio, bloqueante conocido desde v0.3.5) no incluyen el
+  /// código de 6 dígitos, pero el enlace trae la sesión completa en el
+  /// fragmento; se restaura acá y se vincula la identidad local igual que
+  /// con el código.
+  Future<void> completeMagicLinkDesdeEnlace(String enlace) async {
+    _asegurarHabilitado();
+    final tokens = extraerTokensDeEnlace(enlace);
+    if (tokens == null) {
+      throw const AccountError(
+        'Ese texto no es un enlace válido: copiá el enlace completo del '
+        'email de Supabase (el que llega después de pedir el acceso).',
+      );
+    }
+    try {
+      final uidCuenta = await cliente!.completeMagicLinkDesdeEnlace(tokens);
+      await linkLocalIdentity(baseDeDatos, uidCuenta);
+    } catch (e) {
+      debugPrint('Cuenta: error al completar la vinculación por enlace: $e');
       throw AccountError(accountErrorMessage(e));
     }
   }
