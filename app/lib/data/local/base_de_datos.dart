@@ -20,6 +20,8 @@ part 'base_de_datos.g.dart';
 /// v4 (Fase 2 correctivo de campo): backfill del outbox — encola las filas
 /// nacidas antes de v0.2.0 para que entren a la sync.
 /// v5 (v0.3.8, S1): agrega `productos.pack` (INTEGER NOT NULL DEFAULT 1).
+/// v6 (v0.3.21, S1): agrega `productos.tipo` y `productos.subtipo`
+/// (TEXT NULL, sin default) — jerarquía categoria + tipo + subtipo.
 @DriftDatabase(tables: [
   Articulos,
   Productos,
@@ -41,7 +43,7 @@ class BaseDeDatos extends _$BaseDeDatos {
       : super(executor ?? NativeDatabase.memory());
 
   @override
-  int get schemaVersion => 5;
+  int get schemaVersion => 6;
 
   @override
   MigrationStrategy get migration => MigrationStrategy(
@@ -69,6 +71,13 @@ class BaseDeDatos extends _$BaseDeDatos {
           // precio (S2).
           if (from < 5) {
             await m.addColumn(productos, productos.pack);
+          }
+          // v5 → v6 (v0.3.21, S1): el producto gana `tipo` y `subtipo`
+          // (ALTER TABLE ADD COLUMN, sin default); las filas existentes
+          // quedan con NULL (S7: retro-pass liviano, sin fuente de datos).
+          if (from < 6) {
+            await m.addColumn(productos, productos.tipo);
+            await m.addColumn(productos, productos.subtipo);
           }
         },
         beforeOpen: (details) async {

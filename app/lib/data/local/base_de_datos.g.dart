@@ -594,6 +594,26 @@ class $ProductosTable extends Productos
     type: DriftSqlType.string,
     requiredDuringInsert: false,
   );
+  static const VerificationMeta _tipoMeta = const VerificationMeta('tipo');
+  @override
+  late final GeneratedColumn<String> tipo = GeneratedColumn<String>(
+    'tipo',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
+  static const VerificationMeta _subtipoMeta = const VerificationMeta(
+    'subtipo',
+  );
+  @override
+  late final GeneratedColumn<String> subtipo = GeneratedColumn<String>(
+    'subtipo',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+  );
   static const VerificationMeta _unidadMeta = const VerificationMeta('unidad');
   @override
   late final GeneratedColumn<String> unidad = GeneratedColumn<String>(
@@ -694,6 +714,8 @@ class $ProductosTable extends Productos
     nombre,
     marca,
     categoria,
+    tipo,
+    subtipo,
     unidad,
     contenidoNeto,
     pack,
@@ -754,6 +776,18 @@ class $ProductosTable extends Productos
       context.handle(
         _categoriaMeta,
         categoria.isAcceptableOrUnknown(data['categoria']!, _categoriaMeta),
+      );
+    }
+    if (data.containsKey('tipo')) {
+      context.handle(
+        _tipoMeta,
+        tipo.isAcceptableOrUnknown(data['tipo']!, _tipoMeta),
+      );
+    }
+    if (data.containsKey('subtipo')) {
+      context.handle(
+        _subtipoMeta,
+        subtipo.isAcceptableOrUnknown(data['subtipo']!, _subtipoMeta),
       );
     }
     if (data.containsKey('unidad')) {
@@ -857,6 +891,14 @@ class $ProductosTable extends Productos
         DriftSqlType.string,
         data['${effectivePrefix}categoria'],
       ),
+      tipo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}tipo'],
+      ),
+      subtipo: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}subtipo'],
+      ),
       unidad: attachedDatabase.typeMapping.read(
         DriftSqlType.string,
         data['${effectivePrefix}unidad'],
@@ -913,6 +955,11 @@ class Producto extends DataClass implements Insertable<Producto> {
   final String? marca;
   final String? categoria;
 
+  /// v0.3.21 (S1): jerarquía categoria + tipo + subtipo. Ambos TEXT NULL
+  /// sin default; los productos existentes quedan con NULL (S7).
+  final String? tipo;
+  final String? subtipo;
+
   /// kg | g | L | mL | unidad | m — unidad en que se vende.
   final String unidad;
   final double? contenidoNeto;
@@ -937,6 +984,8 @@ class Producto extends DataClass implements Insertable<Producto> {
     required this.nombre,
     this.marca,
     this.categoria,
+    this.tipo,
+    this.subtipo,
     required this.unidad,
     this.contenidoNeto,
     required this.pack,
@@ -963,6 +1012,12 @@ class Producto extends DataClass implements Insertable<Producto> {
     }
     if (!nullToAbsent || categoria != null) {
       map['categoria'] = Variable<String>(categoria);
+    }
+    if (!nullToAbsent || tipo != null) {
+      map['tipo'] = Variable<String>(tipo);
+    }
+    if (!nullToAbsent || subtipo != null) {
+      map['subtipo'] = Variable<String>(subtipo);
     }
     map['unidad'] = Variable<String>(unidad);
     if (!nullToAbsent || contenidoNeto != null) {
@@ -1000,6 +1055,10 @@ class Producto extends DataClass implements Insertable<Producto> {
       categoria: categoria == null && nullToAbsent
           ? const Value.absent()
           : Value(categoria),
+      tipo: tipo == null && nullToAbsent ? const Value.absent() : Value(tipo),
+      subtipo: subtipo == null && nullToAbsent
+          ? const Value.absent()
+          : Value(subtipo),
       unidad: Value(unidad),
       contenidoNeto: contenidoNeto == null && nullToAbsent
           ? const Value.absent()
@@ -1032,6 +1091,8 @@ class Producto extends DataClass implements Insertable<Producto> {
       nombre: serializer.fromJson<String>(json['nombre']),
       marca: serializer.fromJson<String?>(json['marca']),
       categoria: serializer.fromJson<String?>(json['categoria']),
+      tipo: serializer.fromJson<String?>(json['tipo']),
+      subtipo: serializer.fromJson<String?>(json['subtipo']),
       unidad: serializer.fromJson<String>(json['unidad']),
       contenidoNeto: serializer.fromJson<double?>(json['contenidoNeto']),
       pack: serializer.fromJson<int>(json['pack']),
@@ -1053,6 +1114,8 @@ class Producto extends DataClass implements Insertable<Producto> {
       'nombre': serializer.toJson<String>(nombre),
       'marca': serializer.toJson<String?>(marca),
       'categoria': serializer.toJson<String?>(categoria),
+      'tipo': serializer.toJson<String?>(tipo),
+      'subtipo': serializer.toJson<String?>(subtipo),
       'unidad': serializer.toJson<String>(unidad),
       'contenidoNeto': serializer.toJson<double?>(contenidoNeto),
       'pack': serializer.toJson<int>(pack),
@@ -1072,6 +1135,8 @@ class Producto extends DataClass implements Insertable<Producto> {
     String? nombre,
     Value<String?> marca = const Value.absent(),
     Value<String?> categoria = const Value.absent(),
+    Value<String?> tipo = const Value.absent(),
+    Value<String?> subtipo = const Value.absent(),
     String? unidad,
     Value<double?> contenidoNeto = const Value.absent(),
     int? pack,
@@ -1088,6 +1153,8 @@ class Producto extends DataClass implements Insertable<Producto> {
     nombre: nombre ?? this.nombre,
     marca: marca.present ? marca.value : this.marca,
     categoria: categoria.present ? categoria.value : this.categoria,
+    tipo: tipo.present ? tipo.value : this.tipo,
+    subtipo: subtipo.present ? subtipo.value : this.subtipo,
     unidad: unidad ?? this.unidad,
     contenidoNeto: contenidoNeto.present
         ? contenidoNeto.value
@@ -1112,6 +1179,8 @@ class Producto extends DataClass implements Insertable<Producto> {
       nombre: data.nombre.present ? data.nombre.value : this.nombre,
       marca: data.marca.present ? data.marca.value : this.marca,
       categoria: data.categoria.present ? data.categoria.value : this.categoria,
+      tipo: data.tipo.present ? data.tipo.value : this.tipo,
+      subtipo: data.subtipo.present ? data.subtipo.value : this.subtipo,
       unidad: data.unidad.present ? data.unidad.value : this.unidad,
       contenidoNeto: data.contenidoNeto.present
           ? data.contenidoNeto.value
@@ -1137,6 +1206,8 @@ class Producto extends DataClass implements Insertable<Producto> {
           ..write('nombre: $nombre, ')
           ..write('marca: $marca, ')
           ..write('categoria: $categoria, ')
+          ..write('tipo: $tipo, ')
+          ..write('subtipo: $subtipo, ')
           ..write('unidad: $unidad, ')
           ..write('contenidoNeto: $contenidoNeto, ')
           ..write('pack: $pack, ')
@@ -1158,6 +1229,8 @@ class Producto extends DataClass implements Insertable<Producto> {
     nombre,
     marca,
     categoria,
+    tipo,
+    subtipo,
     unidad,
     contenidoNeto,
     pack,
@@ -1178,6 +1251,8 @@ class Producto extends DataClass implements Insertable<Producto> {
           other.nombre == this.nombre &&
           other.marca == this.marca &&
           other.categoria == this.categoria &&
+          other.tipo == this.tipo &&
+          other.subtipo == this.subtipo &&
           other.unidad == this.unidad &&
           other.contenidoNeto == this.contenidoNeto &&
           other.pack == this.pack &&
@@ -1196,6 +1271,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
   final Value<String> nombre;
   final Value<String?> marca;
   final Value<String?> categoria;
+  final Value<String?> tipo;
+  final Value<String?> subtipo;
   final Value<String> unidad;
   final Value<double?> contenidoNeto;
   final Value<int> pack;
@@ -1213,6 +1290,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
     this.nombre = const Value.absent(),
     this.marca = const Value.absent(),
     this.categoria = const Value.absent(),
+    this.tipo = const Value.absent(),
+    this.subtipo = const Value.absent(),
     this.unidad = const Value.absent(),
     this.contenidoNeto = const Value.absent(),
     this.pack = const Value.absent(),
@@ -1231,6 +1310,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
     required String nombre,
     this.marca = const Value.absent(),
     this.categoria = const Value.absent(),
+    this.tipo = const Value.absent(),
+    this.subtipo = const Value.absent(),
     required String unidad,
     this.contenidoNeto = const Value.absent(),
     this.pack = const Value.absent(),
@@ -1254,6 +1335,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
     Expression<String>? nombre,
     Expression<String>? marca,
     Expression<String>? categoria,
+    Expression<String>? tipo,
+    Expression<String>? subtipo,
     Expression<String>? unidad,
     Expression<double>? contenidoNeto,
     Expression<int>? pack,
@@ -1272,6 +1355,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
       if (nombre != null) 'nombre': nombre,
       if (marca != null) 'marca': marca,
       if (categoria != null) 'categoria': categoria,
+      if (tipo != null) 'tipo': tipo,
+      if (subtipo != null) 'subtipo': subtipo,
       if (unidad != null) 'unidad': unidad,
       if (contenidoNeto != null) 'contenido_neto': contenidoNeto,
       if (pack != null) 'pack': pack,
@@ -1292,6 +1377,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
     Value<String>? nombre,
     Value<String?>? marca,
     Value<String?>? categoria,
+    Value<String?>? tipo,
+    Value<String?>? subtipo,
     Value<String>? unidad,
     Value<double?>? contenidoNeto,
     Value<int>? pack,
@@ -1310,6 +1397,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
       nombre: nombre ?? this.nombre,
       marca: marca ?? this.marca,
       categoria: categoria ?? this.categoria,
+      tipo: tipo ?? this.tipo,
+      subtipo: subtipo ?? this.subtipo,
       unidad: unidad ?? this.unidad,
       contenidoNeto: contenidoNeto ?? this.contenidoNeto,
       pack: pack ?? this.pack,
@@ -1343,6 +1432,12 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
     }
     if (categoria.present) {
       map['categoria'] = Variable<String>(categoria.value);
+    }
+    if (tipo.present) {
+      map['tipo'] = Variable<String>(tipo.value);
+    }
+    if (subtipo.present) {
+      map['subtipo'] = Variable<String>(subtipo.value);
     }
     if (unidad.present) {
       map['unidad'] = Variable<String>(unidad.value);
@@ -1386,6 +1481,8 @@ class ProductosCompanion extends UpdateCompanion<Producto> {
           ..write('nombre: $nombre, ')
           ..write('marca: $marca, ')
           ..write('categoria: $categoria, ')
+          ..write('tipo: $tipo, ')
+          ..write('subtipo: $subtipo, ')
           ..write('unidad: $unidad, ')
           ..write('contenidoNeto: $contenidoNeto, ')
           ..write('pack: $pack, ')
@@ -4439,6 +4536,8 @@ typedef $$ProductosTableCreateCompanionBuilder = ProductosCompanion Function({
   required String nombre,
   Value<String?> marca,
   Value<String?> categoria,
+  Value<String?> tipo,
+  Value<String?> subtipo,
   required String unidad,
   Value<double?> contenidoNeto,
   Value<int> pack,
@@ -4457,6 +4556,8 @@ typedef $$ProductosTableUpdateCompanionBuilder = ProductosCompanion Function({
   Value<String> nombre,
   Value<String?> marca,
   Value<String?> categoria,
+  Value<String?> tipo,
+  Value<String?> subtipo,
   Value<String> unidad,
   Value<double?> contenidoNeto,
   Value<int> pack,
@@ -4559,6 +4660,16 @@ class $$ProductosTableFilterComposer
 
   ColumnFilters<String> get categoria => $composableBuilder(
     column: $table.categoria,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get subtipo => $composableBuilder(
+    column: $table.subtipo,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4715,6 +4826,16 @@ class $$ProductosTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get tipo => $composableBuilder(
+    column: $table.tipo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get subtipo => $composableBuilder(
+    column: $table.subtipo,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get unidad => $composableBuilder(
     column: $table.unidad,
     builder: (column) => ColumnOrderings(column),
@@ -4809,6 +4930,12 @@ class $$ProductosTableAnnotationComposer
 
   GeneratedColumn<String> get categoria =>
       $composableBuilder(column: $table.categoria, builder: (column) => column);
+
+  GeneratedColumn<String> get tipo =>
+      $composableBuilder(column: $table.tipo, builder: (column) => column);
+
+  GeneratedColumn<String> get subtipo =>
+      $composableBuilder(column: $table.subtipo, builder: (column) => column);
 
   GeneratedColumn<String> get unidad =>
       $composableBuilder(column: $table.unidad, builder: (column) => column);
@@ -4953,6 +5080,8 @@ class $$ProductosTableTableManager
                 Value<String> nombre = const Value.absent(),
                 Value<String?> marca = const Value.absent(),
                 Value<String?> categoria = const Value.absent(),
+                Value<String?> tipo = const Value.absent(),
+                Value<String?> subtipo = const Value.absent(),
                 Value<String> unidad = const Value.absent(),
                 Value<double?> contenidoNeto = const Value.absent(),
                 Value<int> pack = const Value.absent(),
@@ -4970,6 +5099,8 @@ class $$ProductosTableTableManager
                 nombre: nombre,
                 marca: marca,
                 categoria: categoria,
+                tipo: tipo,
+                subtipo: subtipo,
                 unidad: unidad,
                 contenidoNeto: contenidoNeto,
                 pack: pack,
@@ -4989,6 +5120,8 @@ class $$ProductosTableTableManager
                 required String nombre,
                 Value<String?> marca = const Value.absent(),
                 Value<String?> categoria = const Value.absent(),
+                Value<String?> tipo = const Value.absent(),
+                Value<String?> subtipo = const Value.absent(),
                 required String unidad,
                 Value<double?> contenidoNeto = const Value.absent(),
                 Value<int> pack = const Value.absent(),
@@ -5006,6 +5139,8 @@ class $$ProductosTableTableManager
                 nombre: nombre,
                 marca: marca,
                 categoria: categoria,
+                tipo: tipo,
+                subtipo: subtipo,
                 unidad: unidad,
                 contenidoNeto: contenidoNeto,
                 pack: pack,

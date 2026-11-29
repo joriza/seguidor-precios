@@ -76,9 +76,9 @@ void main() {
     expect(precio.precio, 7500);
 
     // El esquema quedó en la versión nueva.
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data['user_version'], 5);
+    expect(version.data['user_version'], 6);
   });
 
   test('un alta posterior a la migración usa pack = 1 sin indicarlo', () async {

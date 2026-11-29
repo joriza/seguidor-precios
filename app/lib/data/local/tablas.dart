@@ -42,6 +42,11 @@ class Productos extends Table {
   TextColumn get marca => text().nullable()();
   TextColumn get categoria => text().nullable()();
 
+  /// v0.3.21 (S1): jerarquía categoria + tipo + subtipo. Ambos TEXT NULL
+  /// sin default; los productos existentes quedan con NULL (S7).
+  TextColumn get tipo => text().nullable()();
+  TextColumn get subtipo => text().nullable()();
+
   /// kg | g | L | mL | unidad | m — unidad en que se vende.
   TextColumn get unidad => text()();
   RealColumn get contenidoNeto => real().nullable()();

@@ -86,8 +86,8 @@ void main() {
     expect(await db.select(db.estadoSync).get(), isEmpty);
 
     // El esquema quedó en la versión actual.
-    expect(db.schemaVersion, 5);
+    expect(db.schemaVersion, 6);
     final version = await db.customSelect('PRAGMA user_version').getSingle();
-    expect(version.data['user_version'], 5);
+    expect(version.data['user_version'], 6);
   });
 }
