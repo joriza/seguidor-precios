@@ -6,6 +6,7 @@ import '../../data/codigo_interno.dart';
 import '../../data/enriquecimiento.dart';
 import '../../data/local/base_de_datos.dart';
 import '../../data/local/normalizacion.dart';
+import '../../data/clasificacion.dart' show normalizarParaComparar;
 import '../../data/productos.dart';
 import '../../data/valoraciones.dart';
 import '../precios/producto_comparacion_screen.dart';
@@ -18,8 +19,9 @@ import '../sync/red.dart';
 ///
 /// Campos: código (opcional, editable), nombre (obligatorio), marca,
 /// unidad de venta, contenido neto (vacío = 1 para granel, AD-014),
-/// unidades por pack (v0.3.8, S5: default 1, entero ≥ 1), categoría y
-/// artículo (opcional).
+/// unidades por pack (v0.3.8, S5: default 1, entero ≥ 1), categoría,
+/// tipo, subtipo (T3, v0.3.21: opcionales, con sugerencias y dedup de
+/// combinación) y artículo (opcional).
 class ProductoFormScreen extends StatefulWidget {
   const ProductoFormScreen({
     super.key,
@@ -66,6 +68,11 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
   late final TextEditingController _contenido;
   late final TextEditingController _pack;
   late final TextEditingController _categoria;
+  // T3 (v0.3.21, S4): tipo y subtipo — campos opcionales con sugerencias de
+  // los valores ya usados en la base (mismo espíritu del diccionario
+  // canónico de v0.3.17).
+  late final TextEditingController _tipo;
+  late final TextEditingController _subtipo;
   late String _unidad;
   String? _articuloId;
   List<Articulo> _articulos = <Articulo>[];
@@ -93,6 +100,23 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
   /// alta. La edición nunca muestra el aviso (S3).
   Producto? _duplicado;
   Timer? _debounceCodigo;
+
+  /// T3 (v0.3.21, S4): valores distintos ya usados de tipo/subtipo en la
+  /// base local, para el autocompletado de los campos nuevos.
+  List<String> _tiposSugeridos = <String>[];
+  List<String> _subtiposSugeridos = <String>[];
+
+  /// T3 (v0.3.21, S4): dedup de combinación EXACTA categoria+tipo+subtipo
+  /// (mismo patrón del aviso EAN duplicado de v0.3.10). Sólo se verifica
+  /// cuando los 3 campos están completos.
+  Producto? _duplicadoCombinacion;
+  Timer? _debounceCombinacion;
+  bool _ignorarDuplicadoCombinacion = false;
+  String? _combinacionVerificada;
+
+  /// T3: nodos de foco para los RawAutocomplete de tipo/subtipo.
+  final FocusNode _focoTipo = FocusNode();
+  final FocusNode _focoSubtipo = FocusNode();
 
   /// «Cargar de todos modos»: cierra el aviso; cambiar el código lo
   /// re-activa. El error UNIQUE de guardado sigue de red de seguridad.
@@ -152,10 +176,15 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
           widget.datosIniciales?.categorias ??
           '',
     );
+    // T3 (v0.3.21, S4/S7): el tipo/subtipo vienen del producto guardado;
+    // OFF no trae fuente para estos campos (S7: no inventar datos).
+    _tipo = TextEditingController(text: widget.producto?.tipo ?? '');
+    _subtipo = TextEditingController(text: widget.producto?.subtipo ?? '');
     _unidad =
         widget.producto?.unidad ?? widget.datosIniciales?.unidad ?? 'unidad';
     _articuloId = widget.producto?.articuloId;
     _cargarArticulos();
+    _cargarSugerencias();
     if (_esEdicion) {
       _cargarValoracion();
     } else if ((widget.producto?.codigoBarras ??
@@ -174,12 +203,17 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
   @override
   void dispose() {
     _debounceCodigo?.cancel();
+    _debounceCombinacion?.cancel();
     _codigo.dispose();
     _nombre.dispose();
     _marca.dispose();
     _contenido.dispose();
     _pack.dispose();
     _categoria.dispose();
+    _tipo.dispose();
+    _subtipo.dispose();
+    _focoTipo.dispose();
+    _focoSubtipo.dispose();
     _observacion.dispose();
     super.dispose();
   }
@@ -240,6 +274,99 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
     if (!mounted || codigo != _codigo.text.trim()) return;
     _codigoVerificado = codigo;
     setState(() => _duplicado = existente);
+  }
+
+  Future<void> _cargarSugerencias() async {
+    // T3 (v0.3.21, S4): valores distinct ya usados (no borrados, no vacíos)
+    // para alimentar el autocompletado de tipo y subtipo.
+    final filas = await (widget.baseDeDatos.select(widget.baseDeDatos.productos)
+          ..where((t) => t.borradoEn.isNull()))
+        .get();
+    final Set<String> tipos = <String>{
+      for (final p in filas)
+        if (p.tipo != null && p.tipo!.trim().isNotEmpty) p.tipo!.trim(),
+    };
+    final Set<String> subtipos = <String>{
+      for (final p in filas)
+        if (p.subtipo != null && p.subtipo!.trim().isNotEmpty)
+          p.subtipo!.trim(),
+    };
+    if (!mounted) return;
+    setState(() {
+      _tiposSugeridos = tipos.toList()..sort();
+      _subtiposSugeridos = subtipos.toList()..sort();
+    });
+  }
+
+  /// T3 (v0.3.21, S4): re-chequeo con debounce al editar cualquiera de los
+  /// 3 campos de la jerarquía. Cambiar el texto re-activa el aviso.
+  void _onJerarquiaCambio() {
+    _ignorarDuplicadoCombinacion = false;
+    _debounceCombinacion?.cancel();
+    _debounceCombinacion =
+        Timer(const Duration(milliseconds: 500), _verificarDuplicadoCombinacion);
+  }
+
+  /// T3 (v0.3.21, S4): dedup de combinación EXACTA categoria+tipo+subtipo,
+  /// insensible a mayúsculas/acentos (mismo criterio del resto del repo).
+  /// Sólo avisa cuando los 3 campos están completos y el coincidente tiene
+  /// un EAN distinto (o el form no tiene EAN): si el EAN coincide, el
+  /// aviso de EAN duplicado de v0.3.10 ya cubre el caso.
+  Future<void> _verificarDuplicadoCombinacion() async {
+    final String categoria = _categoria.text.trim();
+    final String tipo = _tipo.text.trim();
+    final String subtipo = _subtipo.text.trim();
+    final String codigo = _codigo.text.trim();
+    final String clave = '$categoria|$tipo|$subtipo|$codigo';
+    if (categoria.isEmpty || tipo.isEmpty || subtipo.isEmpty) {
+      if (mounted && _duplicadoCombinacion != null) {
+        setState(() => _duplicadoCombinacion = null);
+      }
+      return;
+    }
+    if (clave == _combinacionVerificada) return; // ya verificado
+    final candidatos = await (widget.baseDeDatos
+            .select(widget.baseDeDatos.productos)
+          ..where((t) => t.borradoEn.isNull())
+          ..where((t) => t.id.isNotIn(<String>[
+              if (widget.producto != null) widget.producto!.id,
+            ])))
+        .get();
+    if (!mounted) return;
+    if (clave !=
+        '${_categoria.text.trim()}|${_tipo.text.trim()}|'
+        '${_subtipo.text.trim()}|${_codigo.text.trim()}') {
+      return; // el texto cambió mientras se consultaba
+    }
+    _combinacionVerificada = clave;
+    Producto? coincidente;
+    for (final p in candidatos) {
+      final bool misma =
+          normalizarParaComparar(p.categoria) == normalizarParaComparar(categoria) &&
+              normalizarParaComparar(p.tipo) == normalizarParaComparar(tipo) &&
+              normalizarParaComparar(p.subtipo) ==
+                  normalizarParaComparar(subtipo);
+      if (!misma) continue;
+      // EAN igual → ya avisa el dedup de EAN (v0.3.10); no duplicar aviso.
+      if (codigo.isNotEmpty && p.codigoBarras == codigo) continue;
+      coincidente = p;
+      break;
+    }
+    setState(() => _duplicadoCombinacion = coincidente);
+  }
+
+  /// T3 (v0.3.21, S4): abre la comparación del producto coincidente por
+  /// combinación (mismo patrón que el EAN duplicado de v0.3.10).
+  void _irAlProductoCombinacion() {
+    final Producto existente = _duplicadoCombinacion!;
+    final NavigatorState nav = Navigator.of(context);
+    nav.pop();
+    nav.push(MaterialPageRoute<void>(
+      builder: (BuildContext contexto) => ProductoComparacionScreen(
+        baseDeDatos: widget.baseDeDatos,
+        producto: existente,
+      ),
+    ));
   }
 
   /// v0.3.10 (S2): cierra el formulario y abre la comparación del producto
@@ -361,6 +488,8 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
     final nombre = _nombre.text.trim();
     final marca = _marca.text.trim();
     final categoria = _categoria.text.trim();
+    final tipo = _tipo.text.trim();
+    final subtipo = _subtipo.text.trim();
     final neto = _contenidoNetoNormalizado();
     final pack = _packNormalizado();
 
@@ -389,6 +518,8 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
               contenidoNeto: neto,
               pack: pack,
               categoria: categoria.isEmpty ? null : categoria,
+              tipo: tipo.isEmpty ? null : tipo,
+              subtipo: subtipo.isEmpty ? null : subtipo,
               articuloId: _articuloId,
             )
           : await altaProducto(
@@ -400,6 +531,8 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
               contenidoNeto: neto,
               pack: pack,
               categoria: categoria.isEmpty ? null : categoria,
+              tipo: tipo.isEmpty ? null : tipo,
+              subtipo: subtipo.isEmpty ? null : subtipo,
               articuloId: _articuloId,
             );
       await guardarValoracion(
@@ -477,6 +610,46 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
             ),
             const SizedBox(height: 12),
           ],
+          if (_duplicadoCombinacion != null &&
+              !_ignorarDuplicadoCombinacion) ...<Widget>[
+            Card(
+              key: const ValueKey('aviso-duplicado-combinacion'),
+              color: Theme.of(context).colorScheme.secondaryContainer,
+              child: Padding(
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: <Widget>[
+                    Text(
+                      'Ya existe un producto con la misma categoría, tipo y '
+                          'subtipo: «${_duplicadoCombinacion!.nombre}». '
+                          '¿Seguro que querés cargar otro igual?',
+                      style: Theme.of(context).textTheme.bodyMedium,
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: <Widget>[
+                        TextButton(
+                          key: const ValueKey('btn-ir-producto-combinacion'),
+                          onPressed: _irAlProductoCombinacion,
+                          child: const Text('Ir al producto existente'),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          key: const ValueKey('btn-cargar-combinacion'),
+                          onPressed: () => setState(
+                              () => _ignorarDuplicadoCombinacion = true),
+                          child: const Text('Cargar de todos modos'),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
           if (widget.datosIniciales != null) ...<Widget>[
             Text(
               'Datos precargados desde Open Food Facts — revisalos y confirmá antes de guardar.',
@@ -529,10 +702,22 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
             TextFormField(
               controller: _nombre,
               textCapitalization: TextCapitalization.sentences,
-              decoration:
-                  const InputDecoration(labelText: 'Nombre del producto *'),
-              validator: (String? v) =>
-                  (v == null || v.trim().isEmpty) ? 'Ingresá el nombre' : null,
+              decoration: const InputDecoration(
+                labelText: 'Nombre del producto *',
+                helperText: 'Vacío = se arma con categoría · tipo · subtipo',
+              ),
+              // T3 (v0.3.21, S4/S3): con jerarquía cargada el nombre puede
+              // quedar vacío — se encadena solo (T2). Sin jerarquía sigue
+              // siendo obligatorio.
+              validator: (String? v) {
+                if (v != null && v.trim().isNotEmpty) return null;
+                final bool hayJerarquia = _categoria.text.trim().isNotEmpty ||
+                    _tipo.text.trim().isNotEmpty ||
+                    _subtipo.text.trim().isNotEmpty;
+                return hayJerarquia
+                    ? null
+                    : 'Ingresá el nombre';
+              },
             ),
             const SizedBox(height: 12),
             TextFormField(
@@ -597,10 +782,131 @@ class _ProductoFormScreenState extends State<ProductoFormScreen> {
             ),
             const SizedBox(height: 12),
             TextFormField(
+              key: const ValueKey('campo-categoria'),
               controller: _categoria,
               textCapitalization: TextCapitalization.words,
               decoration:
                   const InputDecoration(labelText: 'Categoría (opcional)'),
+              onChanged: (_) => _onJerarquiaCambio(),
+            ),
+            const SizedBox(height: 12),
+            // T3 (v0.3.21, S4): tipo y subtipo con autocompletado de los
+            // valores ya usados en la base (mismo espíritu del diccionario
+            // canónico de v0.3.17). Opcionales: vacíos quedan null.
+            RawAutocomplete<String>(
+              key: const ValueKey('autocomplete-tipo'),
+              textEditingController: _tipo,
+              focusNode: _focoTipo,
+              displayStringForOption: (String o) => o,
+              optionsBuilder: (TextEditingValue valor) {
+                final String t =
+                    normalizarParaComparar(valor.text).trim();
+                if (t.isEmpty) return const Iterable<String>.empty();
+                return _tiposSugeridos.where((String o) =>
+                    normalizarParaComparar(o).contains(t));
+              },
+              fieldViewBuilder: (
+                BuildContext contexto,
+                TextEditingController controlador,
+                FocusNode foco,
+                VoidCallback onFieldSubmitted,
+              ) =>
+                  TextFormField(
+                key: const ValueKey('campo-tipo'),
+                controller: controlador,
+                focusNode: foco,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Tipo (opcional)',
+                  helperText: 'Ej.: light — con sugerencias de los ya usados',
+                ),
+                onChanged: (_) => _onJerarquiaCambio(),
+                onFieldSubmitted: (_) => onFieldSubmitted(),
+              ),
+              optionsViewBuilder: (
+                BuildContext contexto,
+                AutocompleteOnSelected<String> onSelected,
+                Iterable<String> opciones,
+              ) =>
+                  Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 4,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: ListView(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      children: <Widget>[
+                        for (final String opcion in opciones)
+                          ListTile(
+                            dense: true,
+                            title: Text(opcion),
+                            onTap: () => onSelected(opcion),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 12),
+            RawAutocomplete<String>(
+              key: const ValueKey('autocomplete-subtipo'),
+              textEditingController: _subtipo,
+              focusNode: _focoSubtipo,
+              displayStringForOption: (String o) => o,
+              optionsBuilder: (TextEditingValue valor) {
+                final String t =
+                    normalizarParaComparar(valor.text).trim();
+                if (t.isEmpty) return const Iterable<String>.empty();
+                return _subtiposSugeridos.where((String o) =>
+                    normalizarParaComparar(o).contains(t));
+              },
+              fieldViewBuilder: (
+                BuildContext contexto,
+                TextEditingController controlador,
+                FocusNode foco,
+                VoidCallback onFieldSubmitted,
+              ) =>
+                  TextFormField(
+                key: const ValueKey('campo-subtipo'),
+                controller: controlador,
+                focusNode: foco,
+                textCapitalization: TextCapitalization.sentences,
+                decoration: const InputDecoration(
+                  labelText: 'Subtipo (opcional)',
+                  helperText: 'Ej.: clásica — con sugerencias de los ya usados',
+                ),
+                onChanged: (_) => _onJerarquiaCambio(),
+                onFieldSubmitted: (_) => onFieldSubmitted(),
+              ),
+              optionsViewBuilder: (
+                BuildContext contexto,
+                AutocompleteOnSelected<String> onSelected,
+                Iterable<String> opciones,
+              ) =>
+                  Align(
+                alignment: Alignment.topLeft,
+                child: Material(
+                  elevation: 4,
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxHeight: 200),
+                    child: ListView(
+                      padding: EdgeInsets.zero,
+                      shrinkWrap: true,
+                      children: <Widget>[
+                        for (final String opcion in opciones)
+                          ListTile(
+                            dense: true,
+                            title: Text(opcion),
+                            onTap: () => onSelected(opcion),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
             ),
             const SizedBox(height: 12),
             DropdownButtonFormField<String>(
