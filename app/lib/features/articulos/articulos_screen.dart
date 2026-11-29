@@ -6,6 +6,7 @@ import '../../data/local/base_de_datos.dart';
 import '../../data/local/normalizacion.dart';
 import '../sync/gestor_sync.dart';
 import '../sync/refresco.dart';
+import '../estadisticas/estadisticas_screen.dart';
 import 'articulo_detalle_screen.dart';
 import 'sin_clasificar_screen.dart';
 
@@ -196,6 +197,25 @@ class _ArticulosScreenState extends State<ArticulosScreen> {
             subtitle: const Text('Productos sin artículo asignado'),
             trailing: const Icon(Icons.chevron_right),
             onTap: _abrirSinClasificar,
+          ),
+        ),
+        // T4 (v0.3.21, S6): estadísticas por jerarquía categoria /
+        // categoria+tipo / completa, con cantidad y último precio por grupo.
+        Card(
+          margin: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          child: ListTile(
+            leading: const Icon(Icons.bar_chart_outlined),
+            title: const Text('Estadísticas por jerarquía'),
+            subtitle: const Text('Categoría · tipo · subtipo'),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: () async {
+              await Navigator.of(context).push<void>(
+                MaterialPageRoute<void>(
+                  builder: (_) =>
+                      EstadisticasScreen(baseDeDatos: widget.baseDeDatos),
+                ),
+              );
+            },
           ),
         ),
         Expanded(
