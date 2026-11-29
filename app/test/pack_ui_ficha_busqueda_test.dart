@@ -137,7 +137,7 @@ void main() {
       // S2: el pack trae 10 × 500 g = 5 kg → 7500 / 5 = 1500.00 / kg.
       // Sin el pack, la línea mostraría 15000.00 / kg.
       expect(
-        find.text('Último precio: \$7500.00 · Almacén · ${fechaCorta('2026-01-02')} '
+        find.text('\$7500.00 · Almacén · ${fechaCorta('2026-01-02')} '
             '(1500.00 / kg)'),
         findsOneWidget,
       );

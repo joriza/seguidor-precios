@@ -169,7 +169,7 @@ void main() {
     await tester.tap(find.text('Buscar producto'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Comparar precios'));
+    await tester.tap(find.text('Comparar'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ProductoComparacionScreen), findsOneWidget);
@@ -205,8 +205,71 @@ void main() {
     await tester.tap(find.text('Buscar producto'));
     await tester.pumpAndSettle();
 
-    expect(find.textContaining('Último precio: \$1500.00'), findsOneWidget);
-    expect(find.textContaining('Almacén'), findsOneWidget);
+    // v0.3.20 (S4): sin leyenda «Último precio: », formato compacto.
+    expect(find.textContaining('\$1500.00 · Almacén ·'), findsOneWidget);
+  });
+
+  testWidgets('v0.3.20: dos precios, primero el del comercio actual',
+      (tester) async {
+    await insertarProductoMayonesa();
+    await db.into(db.comercios).insert(ComerciosCompanion.insert(
+          id: 'c1',
+          nombre: 'Almacén',
+          creadoPor: 'u1',
+          creadoEn: '2026-01-01T00:00:00',
+          actualizadoEn: '2026-01-01T00:00:00',
+        ));
+    await db.into(db.comercios).insert(ComerciosCompanion.insert(
+          id: 'c2',
+          nombre: 'Kiosco',
+          creadoPor: 'u1',
+          creadoEn: '2026-01-01T00:00:00',
+          actualizadoEn: '2026-01-01T00:00:00',
+        ));
+    // El precio más reciente global es de Kiosco: define el comercio
+    // actual, así que su precio va primero en la línea.
+    await db.into(db.precios).insert(PreciosCompanion.insert(
+          id: 'pr1',
+          productoId: 'p1',
+          comercioId: 'c2',
+          precio: 1700,
+          fechaToma: '2026-01-03',
+          cargadoPor: 'u1',
+          cargadoEn: '2026-01-03T10:00:00',
+        ));
+    await db.into(db.precios).insert(PreciosCompanion.insert(
+          id: 'pr2',
+          productoId: 'p1',
+          comercioId: 'c1',
+          precio: 1200,
+          fechaToma: '2026-01-01',
+          cargadoPor: 'u1',
+          cargadoEn: '2026-01-01T10:00:00',
+        ));
+    await db.into(db.precios).insert(PreciosCompanion.insert(
+          id: 'pr3',
+          productoId: 'p1',
+          comercioId: 'c1',
+          precio: 1500,
+          fechaToma: '2026-01-02',
+          cargadoPor: 'u1',
+          cargadoEn: '2026-01-02T10:00:00',
+        ));
+
+    await tester.pumpWidget(envolver(
+      EscanerScreen(baseDeDatos: db, mostrarCamara: false),
+    ));
+    await tester.enterText(find.byType(TextField), '7790001001001');
+    await tester.tap(find.text('Buscar producto'));
+    await tester.pumpAndSettle();
+
+    // Una sola línea, dos precios separados por « · », sin leyenda:
+    // primero el comercio actual (Kiosco) y después el otro (Almacén).
+    expect(
+      find.textContaining(
+          '\$1700.00 · Kiosco · 03/01 · \$1500.00 · Almacén · 02/01'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('S4 v0.1.2: producto sin precios lo informa', (tester) async {
@@ -267,7 +330,7 @@ void main() {
     await tester.tap(find.text('Buscar producto'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Editar datos'));
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
 
     expect(find.byType(ProductoFormScreen), findsOneWidget);

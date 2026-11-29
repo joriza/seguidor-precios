@@ -87,9 +87,11 @@ class EscanerScreenState extends State<EscanerScreen> {
                   hayConexion: hayConexionParaConsulta)
               : const ServicioEnriquecimientoNulo());
 
-  /// S4 (v0.1.2): último precio conocido del producto encontrado — propio o
-  /// ajeno (misma base local, cualquier aportante).
-  ({double precio, String comercio, String fecha})? _ultimoPrecio;
+  /// S4 (v0.1.2): últimos precios conocidos del producto encontrado —
+  /// v0.3.20: hasta 2, primero el del comercio actual y después el de
+  /// otro comercio, sin leyenda (línea compacta).
+  List<({double precio, String comercio, String fecha})> _ultimoPrecio =
+      <({double precio, String comercio, String fecha})>[];
   Valoracion? _valoracion;
 
   /// v0.1.4: linterna desde la interfaz (cámaras CCD con poca luz).
@@ -160,7 +162,7 @@ class EscanerScreenState extends State<EscanerScreen> {
       _buscando = false;
       _mensaje = null;
       _productoEncontrado = null;
-      _ultimoPrecio = null;
+      _ultimoPrecio = <({double precio, String comercio, String fecha})>[];
       _valoracion = null;
       _datosEnriquecidos = null;
       _mensajeOFF = null;
@@ -220,7 +222,9 @@ class EscanerScreenState extends State<EscanerScreen> {
           ..where((t) => t.codigoBarras.equals(codigo)))
         .getSingleOrNull();
 
-    final ultimo = producto == null ? null : await _ultimoPrecioDe(producto.id);
+    final ultimo = producto == null
+        ? <({double precio, String comercio, String fecha})>[]
+        : await _ultimoPrecioDe(producto.id);
     final valoracion =
         producto == null ? null : await valoracionDe(widget.baseDeDatos, producto.id);
 
@@ -243,28 +247,46 @@ class EscanerScreenState extends State<EscanerScreen> {
     if (producto == null) unawaited(_enriquecer(codigo));
   }
 
-  /// Último precio conocido del producto (R1): la toma de fecha más reciente.
-  Future<({double precio, String comercio, String fecha})?>
+  /// S4 (v0.1.2) + v0.3.20: hasta 2 precios recientes del producto.
+  /// (a) el más reciente global define el «comercio actual» y aporta el
+  /// primer precio; (b) si existe otro comercio con precios, el más
+  /// reciente de ese otro comercio (el que tenga la toma más nueva).
+  Future<List<({double precio, String comercio, String fecha})>>
       _ultimoPrecioDe(String productoId) async {
-    final filas = await widget.baseDeDatos.customSelect(
-      'SELECT pr.precio AS precio, c.nombre AS comercio, '
-      'pr.fecha_toma AS fecha '
-      'FROM precios pr JOIN comercios c ON pr.comercio_id = c.id '
-      'WHERE pr.producto_id = ? '
-      'ORDER BY pr.fecha_toma DESC, pr.cargado_en DESC LIMIT 1',
-      variables: [Variable.withString(productoId)],
-      readsFrom: {
-        widget.baseDeDatos.precios,
-        widget.baseDeDatos.comercios,
-      },
-    ).get();
-    if (filas.isEmpty) return null;
-    final f = filas.first;
-    return (
-      precio: f.read<double>('precio'),
-      comercio: f.read<String>('comercio'),
-      fecha: f.read<String>('fecha'),
-    );
+    Future<List<QueryRow>> consultar({String? excluirComercio}) =>
+        widget.baseDeDatos.customSelect(
+          'SELECT pr.precio AS precio, c.nombre AS comercio, '
+          'pr.comercio_id AS comercio_id, pr.fecha_toma AS fecha '
+          'FROM precios pr JOIN comercios c ON pr.comercio_id = c.id '
+          'WHERE pr.producto_id = ?'
+          '${excluirComercio == null ? '' : ' AND pr.comercio_id != ?'} '
+          'ORDER BY pr.fecha_toma DESC, pr.cargado_en DESC LIMIT 1',
+          variables: [
+            Variable.withString(productoId),
+            if (excluirComercio != null) Variable.withString(excluirComercio),
+          ],
+          readsFrom: {
+            widget.baseDeDatos.precios,
+            widget.baseDeDatos.comercios,
+          },
+        ).get();
+
+    final actuales = await consultar();
+    if (actuales.isEmpty) return const <({double precio, String comercio, String fecha})>[];
+    final actual = actuales.first;
+    final otros = await consultar(
+      excluirComercio: actual.read<String>('comercio_id'),
+    );    ({double precio, String comercio, String fecha}) armar(
+            QueryRow f) =>
+        (
+          precio: f.read<double>('precio'),
+          comercio: f.read<String>('comercio'),
+          fecha: f.read<String>('fecha'),
+        );
+    return <({double precio, String comercio, String fecha})>[
+      armar(actual),
+      if (otros.isNotEmpty) armar(otros.first),
+    ];
   }
 
   Future<void> _registrarPrecio() async {
@@ -308,16 +330,16 @@ class EscanerScreenState extends State<EscanerScreen> {
     _buscar(); // refresca datos del producto, último precio y valoración
   }
 
-  /// Línea del último precio con la estandarización por unidad de medida
-  /// (R11/R12): '... (3000.00 / kg)' cuando el producto es comparable.
+  /// Línea compacta de precios (S4, v0.3.20): sin leyenda, un solo Text
+  /// con los precios separados por « · » y la estandarización por unidad
+  /// de medida (R11/R12) al final si el producto es comparable.
   String _lineaUltimoPrecio() {
-    final u = _ultimoPrecio!;
     final p = _productoEncontrado!;
     final String? base = unidadBaseDe(p.unidad);
     final double? estandar = base == null
         ? null
         : precioPorUnidad(
-            precio: u.precio,
+            precio: _ultimoPrecio.first.precio,
             unidad: p.unidad,
             unidadBase: base,
             contenidoNeto: p.contenidoNeto,
@@ -328,9 +350,11 @@ class EscanerScreenState extends State<EscanerScreen> {
     final String sufijo = estandar == null
         ? ''
         : ' (${estandar.toStringAsFixed(2)} / $base)';
-    return 'Último precio: \$${u.precio.toStringAsFixed(2)}'
-        // S2 (v0.3.16): fecha corta, no ISO crudo.
-        ' · ${u.comercio} · ${fechaCorta(u.fecha)}$sufijo';
+    // v0.3.20: fecha corta, no ISO crudo (S2, v0.3.16).
+    return _ultimoPrecio
+        .map((u) =>
+            '\$${u.precio.toStringAsFixed(2)} · ${u.comercio} · ${fechaCorta(u.fecha)}')
+        .join(' · ') + sufijo;
   }
 
   Future<void> _compararPrecios() async {
@@ -371,8 +395,9 @@ class EscanerScreenState extends State<EscanerScreen> {
           SizedBox(
             // S4 (v0.1.2): menos altura para dejar lugar a los datos del
             // producto escaneado (último precio, etc.). El dueño pidió
-            // reducir un 25% adicional sobre los 180.
-            height: 135,
+            // reducir un 25% adicional (135 → 101) y el espacio debajo
+            // a la mitad (v0.3.20).
+            height: 101,
             child: ClipRRect(
               borderRadius: BorderRadius.circular(12),
               child: Stack(
@@ -416,7 +441,7 @@ class EscanerScreenState extends State<EscanerScreen> {
               ),
             ),
           ),
-        if (widget.mostrarCamara) const SizedBox(height: 16),
+        if (widget.mostrarCamara) const SizedBox(height: 8),
         TextField(
           controller: _controladorCodigo,
           focusNode: _focusCodigo,
@@ -500,7 +525,7 @@ class EscanerScreenState extends State<EscanerScreen> {
         ],
         if (_productoEncontrado != null) ...<Widget>[
           const SizedBox(height: 12),
-          if (_ultimoPrecio != null)
+          if (_ultimoPrecio.isNotEmpty)
             Text(_lineaUltimoPrecio())
           else
             const Text('Este producto todavía no tiene precios registrados'),
@@ -523,7 +548,7 @@ class EscanerScreenState extends State<EscanerScreen> {
               Expanded(
                 child: FilledButton.tonal(
                   onPressed: _registrarPrecio,
-                  child: const Text('Registrar precio'),
+                  child: const Text('Registrar'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -531,7 +556,7 @@ class EscanerScreenState extends State<EscanerScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _editarProducto,
                   icon: const Icon(Icons.edit_outlined),
-                  label: const Text('Editar datos'),
+                  label: const Text('Editar'),
                 ),
               ),
               const SizedBox(width: 8),
@@ -539,7 +564,7 @@ class EscanerScreenState extends State<EscanerScreen> {
                 child: OutlinedButton.icon(
                   onPressed: _compararPrecios,
                   icon: const Icon(Icons.compare_arrows),
-                  label: const Text('Comparar precios'),
+                  label: const Text('Comparar'),
                 ),
               ),
             ],

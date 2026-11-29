@@ -605,7 +605,7 @@ void main() {
     await tester.tap(find.text('Buscar producto'));
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Editar datos'));
+    await tester.tap(find.text('Editar'));
     await tester.pumpAndSettle();
     expect(find.byType(ProductoFormScreen), findsOneWidget);
     expect(botonOFF(), findsOneWidget);

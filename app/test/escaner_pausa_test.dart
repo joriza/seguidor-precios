@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 import 'package:seguidor_precios/data/local/base_de_datos.dart';
+import 'package:mobile_scanner/mobile_scanner.dart';
 import 'package:seguidor_precios/features/escaner/escaner_screen.dart';
 
 /// #11 (v0.3.12): la cámara se pausa tras una lectura válida y reanuda
@@ -119,11 +120,42 @@ void main() {
     expect((buscar.center.dy - reanudar.center.dy).abs(), lessThan(2));
 
     // Fila 2: los otros 3 botones en una misma línea, distinta de la fila 1.
-    final registrar = tester.getRect(find.text('Registrar precio'));
-    final editar = tester.getRect(find.text('Editar datos'));
-    final comparar = tester.getRect(find.text('Comparar precios'));
-    expect((registrar.center.dy - editar.center.dy).abs(), lessThan(2));
+    final registrar = tester.getRect(find.text('Registrar'));
+    final editar = tester.getRect(find.text('Editar'));
+    final comparar = tester.getRect(find.text('Comparar'));    expect((registrar.center.dy - editar.center.dy).abs(), lessThan(2));
     expect((registrar.center.dy - comparar.center.dy).abs(), lessThan(2));
     expect((buscar.center.dy - registrar.center.dy).abs(), greaterThan(2));
+  });
+
+  /// v0.3.20 (S2/S3): cámara un 25% más baja (135 → 101) y etiquetas
+  /// cortas en la fila de botones de producto.
+  testWidgets('v0.3.20: cámara más baja y botones cortos', (tester) async {
+    await insertarProductoMayonesa();
+    await tester.pumpWidget(envolver(
+      EscanerScreen(baseDeDatos: db),
+    ));
+    await tester.pump();
+
+    tester
+        .state<EscanerScreenState>(find.byType(EscanerScreen))
+        .simularDeteccion('7790001001001');
+    await tester.pump();
+    await tester.pump();
+
+    // (a) Altura del recuadro de la cámara (ClipRRect, ancestro del
+    // MobileScanner): 135 × 0.75 = 101.
+    final recuadro = tester.getRect(find.ancestor(
+      of: find.byType(MobileScanner),
+      matching: find.byType(ClipRRect),
+    ));
+    expect(recuadro.height, lessThanOrEqualTo(101));
+
+    // (b) Etiquetas cortas, una vez cada una.
+    expect(find.text('Registrar'), findsOneWidget);
+    expect(find.text('Editar'), findsOneWidget);
+    expect(find.text('Comparar'), findsOneWidget);
+
+    // (c) Las etiquetas largas viejas ya no existen.
+    expect(find.text('Registrar precio'), findsNothing);
   });
 }
